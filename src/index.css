@@ -1,111 +1,130 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+@import "tailwindcss";
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
+/* By default Tailwind v4's `dark:` variant only follows the OS-level
+   prefers-color-scheme setting. This line makes it *also* activate whenever
+   a `.dark` class is present on an ancestor element (we'll toggle that on
+   <html> ourselves) -- that's what lets a user override the OS setting with
+   an in-app toggle instead of only ever following the system. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 body {
   margin: 0;
 }
 
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+/* Tailwind's preflight reset strips list-style and default spacing from
+   ul/ol, and blockquote gets no special treatment at all -- without this,
+   Tiptap's bullet/ordered list buttons would "work" (the right HTML tags
+   get produced) but render completely invisibly, no bullets or numbers. */
+.note-editor-content {
+  outline: none;
+  /* Declared explicitly (rather than left as browser-default "normal") so
+     the checklist alignment fix below can compute against a known value
+     with plain `em`/`calc()` -- universally supported -- instead of the
+     newer `lh` CSS unit, which not every browser has implemented yet. */
+  line-height: 1.5;
+}
+.note-editor-content ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+.note-editor-content ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+.note-editor-content blockquote {
+  border-left: 3px solid currentColor;
+  opacity: 0.7;
+  margin: 0;
+  padding-left: 1em;
+}
+.note-editor-content h1,
+.note-editor-content h2,
+.note-editor-content h3 {
+  font-weight: 600;
+  margin: 0.5em 0;
+}
+.note-editor-content h1 {
+  font-size: 1.5em;
+}
+.note-editor-content h2 {
+  font-size: 1.25em;
+}
+.note-editor-content h3 {
+  font-size: 1.1em;
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+/* Task lists (checklists) render as ul[data-type="taskList"] containing
+   li elements with a real <input type="checkbox"> inside a label -- the
+   generic `ul` rule above would give these disc bullets too unless
+   overridden, and with no layout rules the checkbox and text just stack
+   instead of sitting side by side.
+
+   Note: unlike the <ul>, the <li> itself never actually gets a
+   data-type="taskItem" attribute in the rendered DOM -- Tiptap's TaskItem
+   uses a custom NodeView (addNodeView) rather than the plain renderHTML
+   path, and that NodeView only sets `data-checked`, not `data-type`. So we
+   select on `[data-checked]` instead, which is unique to task items. */
+.note-editor-content ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
 }
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
+/* `align-items: baseline` (rather than any precomputed height/offset) is
+   what actually handles this correctly: our font-size toolbar control lets
+   a *single word* inside the item be resized independent of the rest of
+   the line, so there's no one "the line's font-size" to compute against --
+   baseline alignment is resolved by the browser from whatever the line
+   actually rendered as, mixed sizes and all, instead of an assumption we
+   hard-code. */
+.note-editor-content li[data-checked] {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
 }
-p {
+.note-editor-content li[data-checked] > label {
+  display: inline-flex;
+  align-items: baseline;
+}
+.note-editor-content li[data-checked] > div {
+  flex: 1;
+  min-width: 0;
+}
+.note-editor-content li[data-checked] > div > p {
   margin: 0;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
+/* Custom checkbox appearance: a plain square when unchecked, filled with a
+   checkmark when checked -- overriding each OS/browser's native checkbox
+   look (which varies and doesn't match the rest of the minimal UI).
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+   Sized in `em` (relative to the note's base font-size) so the checkbox
+   itself scales with the small-card/fullscreen contexts -- this is
+   independent from the *alignment* fix above (baseline), which is about
+   vertical position along a line that might contain a mix of sizes, not
+   about how big the checkbox itself is. */
+.note-editor-content li[data-checked] input[type='checkbox'] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 0.93em;
+  height: 0.93em;
+  min-width: 0.93em;
+  margin: 0;
+  border: 0.11em solid #9ca3af;
+  border-radius: 0.21em;
+  cursor: pointer;
+  position: relative;
+}
+.note-editor-content li[data-checked] input[type='checkbox']:checked {
+  background-color: #3b82f6;
+  border-color: #3b82f6;
+}
+.note-editor-content li[data-checked] input[type='checkbox']:checked::after {
+  content: '';
+  position: absolute;
+  left: 0.25em;
+  top: 0.07em;
+  width: 0.21em;
+  height: 0.46em;
+  border: solid white;
+  border-width: 0 0.11em 0.11em 0;
+  transform: rotate(45deg);
 }

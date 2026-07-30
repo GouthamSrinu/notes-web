@@ -1,0 +1,271 @@
+import { useEffect, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
+import { motion, useDragControls, useMotionValue } from 'framer-motion'
+import { EditorContent, useEditor } from '@tiptap/react'
+import { BubbleMenu } from '@tiptap/react/menus'
+import StarterKit from '@tiptap/starter-kit'
+import TextAlign from '@tiptap/extension-text-align'
+import TaskList from '@tiptap/extension-task-list'
+import TaskItem from '@tiptap/extension-task-item'
+import { TextStyle, FontSize } from '@tiptap/extension-text-style'
+import { Markdown } from 'tiptap-markdown'
+import type { Note } from '../api/client'
+import { PlusIcon } from './PlusIcon'
+import { ExpandIcon } from './ExpandIcon'
+import { CloseIcon } from './icons/CloseIcon'
+import { ToolbarControls } from './ToolbarControls'
+import { formatRelativeTime } from '../lib/formatRelativeTime'
+
+interface NoteCardProps {
+  note: Note
+  onPositionChange: (id: number, x: number, y: number) => void
+  onSizeChange: (id: number, width: number, height: number) => void
+  onContentChange: (id: number, content: string) => void
+  onTitleChange: (id: number, title: string) => void
+  onAccentColorChange: (id: number, accentColor: string) => void
+  onDelete: (id: number) => void
+  onExpand: (id: number) => void
+}
+
+const MIN_WIDTH = 160
+const MIN_HEIGHT = 120
+
+export function NoteCard({
+  note,
+  onPositionChange,
+  onSizeChange,
+  onContentChange,
+  onTitleChange,
+  onAccentColorChange,
+  onDelete,
+  onExpand,
+}: NoteCardProps) {
+  const x = useMotionValue(note.x)
+  const y = useMotionValue(note.y)
+
+  const dragControls = useDragControls()
+
+  const [size, setSize] = useState({ width: note.width, height: note.height })
+  const [title, setTitle] = useState(note.title)
+  const [isEditing, setIsEditing] = useState(false)
+
+  useEffect(() => {
+    setTitle(note.title)
+  }, [note.title])
+
+  // A small, toolbar-less Tiptap instance -- this is what fixes the "raw
+  // markdown syntax visible in the small card" problem: it renders the same
+  // formatted HTML as the fullscreen editor (bold, headings, lists) instead
+  // of a plain textarea showing "## **text**" literally. `editable` toggles
+  // between view mode (rendered, read-only, doubles as the drag surface)
+  // and edit mode (double-click) -- same two-mode design as before, just
+  // driven by Tiptap's own editable flag instead of swapping a div/textarea.
+  const editor = useEditor({
+    extensions: [
+      StarterKit,
+      Markdown,
+      TextAlign.configure({ types: ['heading', 'paragraph'] }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      TextStyle,
+      FontSize,
+    ],
+    content: note.content,
+    editable: false,
+    editorProps: {
+      attributes: {
+        class: 'note-editor-content',
+      },
+    },
+    onBlur: ({ editor: blurredEditor }) => {
+      setIsEditing(false)
+      blurredEditor.setEditable(false)
+      onContentChange(note.id, blurredEditor.storage.markdown.getMarkdown() as string)
+    },
+  })
+
+  // Re-sync from the canonical prop whenever it changes for a reason other
+  // than this card's own typing -- most notably, edits saved through the
+  // fullscreen modal, which is a completely separate editor instance with
+  // no knowledge of this one. Guarded on `!isEditing` since this card can
+  // never be mid-edit at the same time the modal is open anyway (opening
+  // the modal forces isEditing false here first), so this only ever fires
+  // for genuinely external updates.
+  useEffect(() => {
+    if (!editor || isEditing) return
+    const current = editor.storage.markdown.getMarkdown() as string
+    if (current !== note.content) {
+      editor.commands.setContent(note.content)
+    }
+  }, [editor, note.content, isEditing])
+
+  function handleContentPointerDown(event: ReactPointerEvent) {
+    if (isEditing) return // let clicks place a text cursor instead of dragging
+    dragControls.start(event)
+  }
+
+  function enterEditMode() {
+    // Guard against re-entering: double-clicking a *word* to select it
+    // (once already editing) fires this same onDoubleClick handler. Without
+    // this guard, that word-selection double-click would call focus('end')
+    // below and immediately collapse the selection the user just made --
+    // which is exactly why the bubble menu only ever seemed to work for
+    // drag-selected (not double-click-selected) text.
+    if (isEditing) return
+    setIsEditing(true)
+    editor?.setEditable(true)
+    editor?.commands.focus('end')
+  }
+
+  function handleResizePointerDown(event: ReactPointerEvent<HTMLSpanElement>) {
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture(event.pointerId)
+
+    const start = {
+      width: size.width,
+      height: size.height,
+      pointerX: event.clientX,
+      pointerY: event.clientY,
+    }
+    let latest = { width: start.width, height: start.height }
+
+    function handleMove(moveEvent: PointerEvent) {
+      const dx = moveEvent.clientX - start.pointerX
+      const dy = moveEvent.clientY - start.pointerY
+      latest = {
+        width: Math.max(MIN_WIDTH, start.width + dx),
+        height: Math.max(MIN_HEIGHT, start.height + dy),
+      }
+      setSize(latest)
+    }
+
+    function handleUp() {
+      window.removeEventListener('pointermove', handleMove)
+      window.removeEventListener('pointerup', handleUp)
+      onSizeChange(note.id, latest.width, latest.height)
+    }
+
+    window.addEventListener('pointermove', handleMove)
+    window.addEventListener('pointerup', handleUp)
+  }
+
+  const cornerClass =
+    'pointer-events-none absolute h-4 w-4 select-none text-neutral-300 transition-transform duration-300 group-hover:rotate-180 dark:text-neutral-600'
+
+  return (
+    <motion.div
+      drag
+      dragListener={false}
+      dragControls={dragControls}
+      dragMomentum={false}
+      style={{ x, y, width: size.width, height: size.height, position: 'absolute' }}
+      onDragEnd={() => onPositionChange(note.id, x.get(), y.get())}
+      className="group flex flex-col bg-neutral-100 shadow-sm transition-shadow duration-200 hover:shadow-md dark:bg-neutral-900/90"
+    >
+      {/* Title bar: accent color swatch (doubles as a color picker) + title
+          text. Kept as its own always-editable input rather than reusing
+          the content area's view/edit toggle -- a single-line title has no
+          "click to place a cursor vs. drag the note" ambiguity the way a
+          multi-line content area does. */}
+      <div
+        onPointerDown={(event) => event.stopPropagation()}
+        className="flex items-center gap-2 px-3 pt-2"
+      >
+        <input
+          type="color"
+          value={note.accent_color}
+          onChange={(event) => onAccentColorChange(note.id, event.target.value)}
+          title="Accent color"
+          className="h-3 w-4 shrink-0 cursor-pointer appearance-none rounded-sm border-none bg-transparent p-0"
+          style={{ backgroundColor: note.accent_color }}
+        />
+        <input
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          onBlur={() => onTitleChange(note.id, title)}
+          placeholder="Untitled"
+          className="w-full truncate bg-transparent text-[21px] font-medium text-neutral-800 outline-none placeholder:text-neutral-300 dark:text-neutral-100 dark:placeholder:text-neutral-600"
+        />
+      </div>
+
+      {/* overflow-hidden lives on this inner wrapper, not the outer card --
+          the corner icons below are deliberately positioned just outside
+          the card's own edges, and clipping at the card level would cut
+          them off too. */}
+      <div
+        onPointerDown={handleContentPointerDown}
+        onDoubleClick={enterEditMode}
+        className={`min-h-0 flex-1 overflow-hidden text-sm text-neutral-800 dark:text-neutral-100 ${
+          isEditing ? 'cursor-text' : 'cursor-grab active:cursor-grabbing'
+        }`}
+      >
+        <EditorContent editor={editor} className="h-full [&_.note-editor-content]:h-full [&_.note-editor-content]:p-3 [&_.note-editor-content]:pt-1" />
+
+        {/* Only mounted while actively editing -- BubbleMenu shows itself
+            automatically whenever there's a non-empty text selection and
+            hides itself the instant the selection is cleared, so there's
+            no manual show/hide logic needed here at all. */}
+        {isEditing && editor && (
+          <BubbleMenu
+            editor={editor}
+            className="flex items-center rounded-md border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+          >
+            <ToolbarControls editor={editor} />
+          </BubbleMenu>
+        )}
+      </div>
+
+      {/* Last-updated timestamp: only visible on hover, small and grey so it
+          doesn't compete for attention with the actual content. */}
+      {note.updated_at && (
+        <span className="pointer-events-none absolute bottom-1 left-2 text-[10px] text-neutral-300 opacity-0 transition-opacity group-hover:opacity-100 dark:text-neutral-600">
+          {formatRelativeTime(note.updated_at)}
+        </span>
+      )}
+
+      {/* Corners stand in for a border -- three are purely decorative, the
+          bottom-right one doubles as the resize handle. All four rotate
+          180 degrees on hover (and unwind back on hover-out) via the
+          group-hover:rotate-180 class above. */}
+      <PlusIcon className={`${cornerClass} -top-2 -left-2`} />
+      <PlusIcon className={`${cornerClass} -top-2 -right-2`} />
+      <PlusIcon className={`${cornerClass} -bottom-2 -left-2`} />
+      <span
+        onPointerDown={handleResizePointerDown}
+        className="absolute -bottom-2 -right-2 h-4 w-4 cursor-nwse-resize select-none text-neutral-300 dark:text-neutral-600"
+      >
+        <PlusIcon className="h-4 w-4 transition-transform duration-300 group-hover:rotate-180" />
+      </span>
+
+      {isEditing && (
+        <button
+          type="button"
+          onPointerDown={(event) => {
+            event.stopPropagation()
+            event.preventDefault()
+          }}
+          onClick={() => {
+            if (editor) {
+              onContentChange(note.id, editor.storage.markdown.getMarkdown() as string)
+              editor.setEditable(false)
+            }
+            setIsEditing(false)
+            onExpand(note.id)
+          }}
+          className="absolute top-1 right-6 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100"
+        >
+          <ExpandIcon className="h-3.5 w-3.5" />
+        </button>
+      )}
+
+      <button
+        type="button"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={() => onDelete(note.id)}
+        className="absolute top-1 right-1 text-neutral-400 opacity-0 transition-opacity hover:text-red-400 group-hover:opacity-100"
+      >
+        <CloseIcon className="h-4 w-4" />
+      </button>
+    </motion.div>
+  )
+}

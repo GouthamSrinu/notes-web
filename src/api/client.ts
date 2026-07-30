@@ -33,6 +33,30 @@ export interface TokenResponse {
   token_type: string;
 }
 
+export interface Page {
+  id: number;
+  title: string;
+  created_at: string;
+}
+
+export interface Note {
+  id: number;
+  page_id: number;
+  title: string;
+  content: string;
+  accent_color: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  created_at: string;
+  updated_at: string | null;
+}
+
+type NoteFields = Partial<
+  Pick<Note, 'title' | 'content' | 'accent_color' | 'x' | 'y' | 'width' | 'height'>
+>;
+
 function extractErrorMessage(error: unknown): string {
   if (error instanceof AxiosError) {
     const detail = (error.response?.data as { detail?: string } | undefined)?.detail;
@@ -72,6 +96,59 @@ export async function getCurrentUser(): Promise<User> {
   try {
     const { data } = await api.get<User>('/auth/me');
     return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function listPages(): Promise<Page[]> {
+  try {
+    const { data } = await api.get<Page[]>('/pages');
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function createPage(title: string): Promise<Page> {
+  try {
+    const { data } = await api.post<Page>('/pages', { title });
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function listNotes(pageId: number): Promise<Note[]> {
+  try {
+    const { data } = await api.get<Note[]>(`/pages/${pageId}/notes`);
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function createNote(pageId: number, fields: NoteFields): Promise<Note> {
+  try {
+    const { data } = await api.post<Note>(`/pages/${pageId}/notes`, fields);
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function updateNote(noteId: number, updates: NoteFields): Promise<Note> {
+  try {
+    const { data } = await api.patch<Note>(`/notes/${noteId}`, updates);
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function deleteNote(noteId: number): Promise<void> {
+  try {
+    await api.delete(`/notes/${noteId}`);
   } catch (error) {
     throw new Error(extractErrorMessage(error));
   }
