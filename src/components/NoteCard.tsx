@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { motion, useDragControls, useMotionValue } from 'framer-motion'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
@@ -32,7 +32,14 @@ const NOTE_EDITOR_EXTENSIONS = [
   Markdown,
   TextAlign.configure({ types: ['heading', 'paragraph'] }),
   TaskList,
-  TaskItem.configure({ nested: true }),
+  // onReadOnlyChecked: TaskItem's own checkbox "change" listener reverts
+  // the visual toggle whenever the editor isn't editable -- its built-in
+  // safeguard against mutating a genuinely static/read-only render.
+  // Returning true here tells it "leave the checkbox as-is" instead,
+  // since our own handleContentClick (below) already applies the real
+  // change via a direct transaction and persists it -- this only
+  // suppresses the revert, it doesn't do the toggle itself.
+  TaskItem.configure({ nested: true, onReadOnlyChecked: () => true }),
   TextStyle,
   FontSize,
 ]
@@ -128,6 +135,47 @@ export function NoteCard({
   function handleContentPointerDown(event: ReactPointerEvent) {
     if (isEditing) return // let clicks place a text cursor instead of dragging
     dragControls.start(event)
+  }
+
+  // Checkboxes inside task lists should be checkable directly in view mode
+  // -- without this, ticking one off would mean double-clicking into edit
+  // mode first, just to check a box. Tiptap's own checkbox handler reverts
+  // the toggle whenever `editable` is false (its built-in read-only
+  // safeguard, meant for genuinely static renders), so we intercept clicks
+  // that land on a checkbox specifically and apply the toggle ourselves via
+  // a direct ProseMirror transaction. Dispatching a transaction isn't gated
+  // by `editable` the way native typing/input is -- that flag only affects
+  // the browser's own contentEditable input handling, not programmatic
+  // dispatch -- so this works even while the rest of the note stays
+  // read-only and draggable.
+  function handleContentClick(event: ReactMouseEvent<HTMLDivElement>) {
+    if (isEditing || !editor) return
+    const target = event.target as HTMLElement
+    if (target.tagName !== 'INPUT' || (target as HTMLInputElement).type !== 'checkbox') return
+
+    const listItem = target.closest('li[data-checked]')
+    if (!listItem) return
+
+    // Resolve the DOM position back to a document position, then walk up
+    // the resulting node's ancestor chain to find the enclosing taskItem --
+    // posAtDOM can land anywhere inside that node's subtree depending on
+    // exact boundary semantics, so we search rather than assume depth 0.
+    const pos = editor.view.posAtDOM(listItem, 0)
+    const resolved = editor.state.doc.resolve(pos)
+    for (let depth = resolved.depth; depth >= 0; depth--) {
+      const node = resolved.node(depth)
+      if (node.type.name === 'taskItem') {
+        const nodePos = resolved.before(depth)
+        editor.view.dispatch(
+          editor.state.tr.setNodeMarkup(nodePos, undefined, {
+            ...node.attrs,
+            checked: !node.attrs.checked,
+          }),
+        )
+        onContentChange(note.id, editor.storage.markdown.getMarkdown())
+        break
+      }
+    }
   }
 
   function enterEditMode() {
@@ -239,6 +287,7 @@ export function NoteCard({
       <div
         onPointerDown={handleContentPointerDown}
         onDoubleClick={enterEditMode}
+        onClick={handleContentClick}
         className={`hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto text-sm text-neutral-800 dark:text-neutral-100 ${
           isEditing ? 'cursor-text' : 'cursor-grab active:cursor-grabbing'
         }`}
