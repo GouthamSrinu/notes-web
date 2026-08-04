@@ -36,7 +36,13 @@ export interface TokenResponse {
 export interface Page {
   id: number;
   title: string;
+  accent_color: string;
   created_at: string;
+}
+
+export interface Tag {
+  id: number;
+  name: string;
 }
 
 export interface Note {
@@ -49,6 +55,7 @@ export interface Note {
   y: number;
   width: number;
   height: number;
+  tags: Tag[];
   created_at: string;
   updated_at: string | null;
 }
@@ -56,6 +63,8 @@ export interface Note {
 type NoteFields = Partial<
   Pick<Note, 'title' | 'content' | 'accent_color' | 'x' | 'y' | 'width' | 'height'>
 >;
+
+type PageFields = Partial<Pick<Page, 'title' | 'accent_color'>>;
 
 function extractErrorMessage(error: unknown): string {
   if (error instanceof AxiosError) {
@@ -110,10 +119,30 @@ export async function listPages(): Promise<Page[]> {
   }
 }
 
-export async function createPage(title: string): Promise<Page> {
+export async function createPage(title: string, accentColor?: string): Promise<Page> {
   try {
-    const { data } = await api.post<Page>('/pages', { title });
+    const { data } = await api.post<Page>('/pages', {
+      title,
+      ...(accentColor ? { accent_color: accentColor } : {}),
+    });
     return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function updatePage(pageId: number, updates: PageFields): Promise<Page> {
+  try {
+    const { data } = await api.patch<Page>(`/pages/${pageId}`, updates);
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function deletePage(pageId: number): Promise<void> {
+  try {
+    await api.delete(`/pages/${pageId}`);
   } catch (error) {
     throw new Error(extractErrorMessage(error));
   }
@@ -149,6 +178,36 @@ export async function updateNote(noteId: number, updates: NoteFields): Promise<N
 export async function deleteNote(noteId: number): Promise<void> {
   try {
     await api.delete(`/notes/${noteId}`);
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function listTags(search?: string): Promise<Tag[]> {
+  try {
+    const { data } = await api.get<Tag[]>('/tags', { params: search ? { search } : undefined });
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+// Backend does the "search for an existing tag, create it if none found"
+// logic -- this always just posts the name the user typed, whether or not
+// it already exists.
+export async function assignTag(noteId: number, name: string): Promise<Note> {
+  try {
+    const { data } = await api.post<Note>(`/notes/${noteId}/tags`, { name });
+    return data;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
+export async function removeTag(noteId: number, tagId: number): Promise<Note> {
+  try {
+    const { data } = await api.delete<Note>(`/notes/${noteId}/tags/${tagId}`);
+    return data;
   } catch (error) {
     throw new Error(extractErrorMessage(error));
   }

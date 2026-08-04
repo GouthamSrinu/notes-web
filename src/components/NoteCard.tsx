@@ -14,6 +14,40 @@ import { PlusIcon } from './PlusIcon'
 import { ExpandIcon } from './ExpandIcon'
 import { CloseIcon } from './icons/CloseIcon'
 import { ToolbarControls } from './ToolbarControls'
+import { TagPills } from './TagPills'
+
+// Defined once at module scope, not inline inside the component -- this is
+// the actual fix for a real bug: `.configure(...)` returns a *new* extension
+// instance every time it's called, and Tiptap's useEditor compares each
+// extension in this array by reference to decide whether to reconfigure the
+// editor. Building this array (with TextAlign.configure/TaskItem.configure
+// inline) fresh on every render meant literally any re-render anywhere in
+// the app -- even something as unrelated as the theme toggle -- caused
+// every note's editor to be reconfigured, which rebuilds its internal
+// ProseMirror view and was resetting the whole board's scroll position as
+// a side effect. A module-level constant is the same array reference
+// forever, so the comparison correctly sees "nothing changed."
+const NOTE_EDITOR_EXTENSIONS = [
+  StarterKit,
+  Markdown,
+  TextAlign.configure({ types: ['heading', 'paragraph'] }),
+  TaskList,
+  TaskItem.configure({ nested: true }),
+  TextStyle,
+  FontSize,
+]
+
+// Same reasoning as NOTE_EDITOR_EXTENSIONS above: useEditor's compareOptions
+// does a strict `!==` reference check on every option key that isn't
+// "extensions" or a callback -- including editorProps. A fresh object literal
+// here every render was independently triggering the same setOptions()
+// reconfiguration (and its scroll-resetting side effect), even after the
+// extensions array itself was made stable.
+const NOTE_EDITOR_PROPS = {
+  attributes: {
+    class: 'note-editor-content',
+  },
+}
 import { formatRelativeTime } from '../lib/formatRelativeTime'
 
 interface NoteCardProps {
@@ -23,6 +57,8 @@ interface NoteCardProps {
   onContentChange: (id: number, content: string) => void
   onTitleChange: (id: number, title: string) => void
   onAccentColorChange: (id: number, accentColor: string) => void
+  onAssignTag: (id: number, name: string) => Promise<void>
+  onRemoveTag: (id: number, tagId: number) => Promise<void>
   onDelete: (id: number) => void
   onExpand: (id: number) => void
 }
@@ -37,6 +73,8 @@ export function NoteCard({
   onContentChange,
   onTitleChange,
   onAccentColorChange,
+  onAssignTag,
+  onRemoveTag,
   onDelete,
   onExpand,
 }: NoteCardProps) {
@@ -61,22 +99,10 @@ export function NoteCard({
   // and edit mode (double-click) -- same two-mode design as before, just
   // driven by Tiptap's own editable flag instead of swapping a div/textarea.
   const editor = useEditor({
-    extensions: [
-      StarterKit,
-      Markdown,
-      TextAlign.configure({ types: ['heading', 'paragraph'] }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      TextStyle,
-      FontSize,
-    ],
+    extensions: NOTE_EDITOR_EXTENSIONS,
     content: note.content,
     editable: false,
-    editorProps: {
-      attributes: {
-        class: 'note-editor-content',
-      },
-    },
+    editorProps: NOTE_EDITOR_PROPS,
     onBlur: ({ editor: blurredEditor }) => {
       setIsEditing(false)
       blurredEditor.setEditable(false)
@@ -114,7 +140,11 @@ export function NoteCard({
     if (isEditing) return
     setIsEditing(true)
     editor?.setEditable(true)
-    editor?.commands.focus('end')
+    // `scrollIntoView: false` avoids triggering ProseMirror's own default
+    // scroll-correction on focus -- worth keeping even though the real
+    // scroll-reset bug turned out to be the unstable extensions array above,
+    // not this; this default is still not something we want regardless.
+    editor?.commands.focus('end', { scrollIntoView: false })
   }
 
   function handleResizePointerDown(event: ReactPointerEvent<HTMLSpanElement>) {
@@ -188,18 +218,32 @@ export function NoteCard({
         />
       </div>
 
-      {/* overflow-hidden lives on this inner wrapper, not the outer card --
+      <div onPointerDown={(event) => event.stopPropagation()} className="px-3 pb-1">
+        <TagPills
+          tags={note.tags}
+          onAssign={(name) => onAssignTag(note.id, name)}
+          onRemove={(tagId) => onRemoveTag(note.id, tagId)}
+          size="sm"
+        />
+      </div>
+
+      {/* overflow-x-hidden lives on this inner wrapper, not the outer card --
           the corner icons below are deliberately positioned just outside
           the card's own edges, and clipping at the card level would cut
-          them off too. */}
+          them off too. overflow-y is *scrollable* rather than clipped: lets
+          a note longer than its box be read in place, without needing to
+          resize or expand it first. min-h-full (not h-full) on the editor
+          itself is what makes that possible -- h-full would cap the editor
+          at exactly the box's height, so it could never actually grow
+          taller and trigger a scrollbar in the first place. */}
       <div
         onPointerDown={handleContentPointerDown}
         onDoubleClick={enterEditMode}
-        className={`min-h-0 flex-1 overflow-hidden text-sm text-neutral-800 dark:text-neutral-100 ${
+        className={`hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto text-sm text-neutral-800 dark:text-neutral-100 ${
           isEditing ? 'cursor-text' : 'cursor-grab active:cursor-grabbing'
         }`}
       >
-        <EditorContent editor={editor} className="h-full [&_.note-editor-content]:h-full [&_.note-editor-content]:p-3 [&_.note-editor-content]:pt-1" />
+        <EditorContent editor={editor} className="min-h-full [&_.note-editor-content]:min-h-full [&_.note-editor-content]:p-3 [&_.note-editor-content]:pt-1" />
 
         {/* Only mounted while actively editing -- BubbleMenu shows itself
             automatically whenever there's a non-empty text selection and
