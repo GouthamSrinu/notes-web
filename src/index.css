@@ -11,6 +11,71 @@ body {
   margin: 0;
 }
 
+/* Minimal scrollbar matching the app's neutral, low-attention aesthetic --
+   the browser default is a chunky, colored track/thumb that clashes with
+   everything else here. A semi-transparent mid-grey reads fine against
+   both the black and white backgrounds, so one rule covers both themes
+   without a separate dark: override. `scrollbar-width`/`scrollbar-color`
+   are the Firefox-standard properties; the `::-webkit-scrollbar` rules are
+   the equivalent for Chrome/Edge/Safari, which don't support those yet. */
+.thin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(115, 115, 115, 0.4) transparent;
+}
+.thin-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(115, 115, 115, 0.4);
+  border-radius: 9999px;
+}
+.thin-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(115, 115, 115, 0.7);
+}
+
+/* Fully hidden, but still scrollable (wheel/touch/drag all still work) --
+   for the board canvas, which should read as an open workspace, not a
+   scrollable document with a visible track. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Same idea as .thin-scrollbar, but invisible until hovered -- for
+   individual notes, where a permanently-visible scrollbar would compete
+   with the note's own content in a small box. The track width (6px) is
+   reserved either way so nothing shifts layout when the thumb fades in. */
+.hover-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.hover-scrollbar:hover {
+  scrollbar-color: rgba(115, 115, 115, 0.4) transparent;
+}
+.hover-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.hover-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.hover-scrollbar::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border-radius: 9999px;
+}
+.hover-scrollbar:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(115, 115, 115, 0.4);
+}
+.hover-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(115, 115, 115, 0.7);
+}
+
 /* Tailwind's preflight reset strips list-style and default spacing from
    ul/ol, and blockquote gets no special treatment at all -- without this,
    Tiptap's bullet/ordered list buttons would "work" (the right HTML tags
