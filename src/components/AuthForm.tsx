@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { Spinner } from './Spinner';
 
 // A union type: `mode` can only ever be exactly one of these two literal
 // strings, nothing else. Assigning setMode('signup') anywhere would be a
@@ -43,7 +44,7 @@ export function AuthForm() {
     'rounded-md border border-neutral-200 bg-transparent px-3 py-2 text-sm outline-none placeholder:text-neutral-400 focus:border-neutral-400 dark:border-neutral-700 dark:focus:border-neutral-500';
 
   return (
-    <form onSubmit={handleSubmit} className="flex w-70 flex-col gap-3">
+    <form onSubmit={handleSubmit} className="flex w-full max-w-70 flex-col gap-3">
       <h2 className="mb-1 text-lg font-medium">
         {mode === 'login' ? 'Log in' : 'Create an account'}
       </h2>
@@ -70,8 +71,9 @@ export function AuthForm() {
       <button
         type="submit"
         disabled={submitting}
-        className="rounded-md bg-black py-2 text-sm text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-black"
+        className="flex items-center justify-center gap-2 rounded-md bg-black py-2 text-sm text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-black"
       >
+        {submitting && <Spinner className="h-4 w-4" />}
         {submitting ? 'Please wait…' : mode === 'login' ? 'Log in' : 'Register'}
       </button>
 
