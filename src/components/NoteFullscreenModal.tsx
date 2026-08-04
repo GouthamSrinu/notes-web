@@ -84,7 +84,7 @@ export function NoteFullscreenModal({
       editor.commands.focus('end', { scrollIntoView: false })
     },
     onUpdate: ({ editor }) => {
-      const markdown = editor.storage.markdown.getMarkdown() as string
+      const markdown = editor.storage.markdown.getMarkdown()
       if (saveTimeoutRef.current) {
         clearTimeout(saveTimeoutRef.current)
       }
@@ -102,7 +102,7 @@ export function NoteFullscreenModal({
       clearTimeout(saveTimeoutRef.current)
     }
     if (editor) {
-      onContentChange(note.id, editor.storage.markdown.getMarkdown() as string)
+      onContentChange(note.id, editor.storage.markdown.getMarkdown())
     }
     onTitleChange(note.id, title)
     onClose()

@@ -106,7 +106,7 @@ export function NoteCard({
     onBlur: ({ editor: blurredEditor }) => {
       setIsEditing(false)
       blurredEditor.setEditable(false)
-      onContentChange(note.id, blurredEditor.storage.markdown.getMarkdown() as string)
+      onContentChange(note.id, blurredEditor.storage.markdown.getMarkdown())
     },
   })
 
@@ -119,7 +119,7 @@ export function NoteCard({
   // for genuinely external updates.
   useEffect(() => {
     if (!editor || isEditing) return
-    const current = editor.storage.markdown.getMarkdown() as string
+    const current = editor.storage.markdown.getMarkdown()
     if (current !== note.content) {
       editor.commands.setContent(note.content)
     }
@@ -290,7 +290,7 @@ export function NoteCard({
           }}
           onClick={() => {
             if (editor) {
-              onContentChange(note.id, editor.storage.markdown.getMarkdown() as string)
+              onContentChange(note.id, editor.storage.markdown.getMarkdown())
               editor.setEditable(false)
             }
             setIsEditing(false)
