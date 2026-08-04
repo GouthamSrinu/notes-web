@@ -87,21 +87,28 @@ export function ToolbarControls({ editor }: ToolbarControlsProps) {
   // long enough for e.g. toggleBold() to actually apply to it.
   const preserveSelection = (event: React.MouseEvent) => event.preventDefault()
 
+  // Every `.focus(...)` below passes `{ scrollIntoView: false }` -- the
+  // default (true) triggers ProseMirror's own scroll-correction logic,
+  // which resets the whole board's scroll position back to the top instead
+  // of correctly finding this note (notes are positioned via CSS
+  // `transform`, not `top`/`left`, for Framer Motion's drag to work, and
+  // that seems to confuse the calculation).
+
   function handleTextSizeChange(value: string) {
     if (value === 'p') {
-      editor!.chain().focus().setParagraph().run()
+      editor!.chain().focus(undefined, { scrollIntoView: false }).setParagraph().run()
       return
     }
     const level = Number(value.replace('h', '')) as 1 | 2 | 3
-    editor!.chain().focus().toggleHeading({ level }).run()
+    editor!.chain().focus(undefined, { scrollIntoView: false }).toggleHeading({ level }).run()
   }
 
   function handleFontSizeChange(value: string) {
     if (value === 'default') {
-      editor!.chain().focus().unsetFontSize().run()
+      editor!.chain().focus(undefined, { scrollIntoView: false }).unsetFontSize().run()
       return
     }
-    editor!.chain().focus().setFontSize(value).run()
+    editor!.chain().focus(undefined, { scrollIntoView: false }).setFontSize(value).run()
   }
 
   return (
@@ -111,46 +118,46 @@ export function ToolbarControls({ editor }: ToolbarControlsProps) {
 
       <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
 
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().toggleBold().run()} className={buttonClass(toolbarState.isBold)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).toggleBold().run()} className={buttonClass(toolbarState.isBold)}>
         <span className="font-bold">B</span>
       </button>
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().toggleItalic().run()} className={buttonClass(toolbarState.isItalic)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).toggleItalic().run()} className={buttonClass(toolbarState.isItalic)}>
         <span className="italic">I</span>
       </button>
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().toggleStrike().run()} className={buttonClass(toolbarState.isStrike)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).toggleStrike().run()} className={buttonClass(toolbarState.isStrike)}>
         <span className="line-through">S</span>
       </button>
 
       <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
 
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().setTextAlign('left').run()} className={iconButtonClass(toolbarState.alignLeft)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).setTextAlign('left').run()} className={iconButtonClass(toolbarState.alignLeft)}>
         <AlignLeftIcon className="h-4 w-4" />
       </button>
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().setTextAlign('center').run()} className={iconButtonClass(toolbarState.alignCenter)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).setTextAlign('center').run()} className={iconButtonClass(toolbarState.alignCenter)}>
         <AlignCenterIcon className="h-4 w-4" />
       </button>
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().setTextAlign('right').run()} className={iconButtonClass(toolbarState.alignRight)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).setTextAlign('right').run()} className={iconButtonClass(toolbarState.alignRight)}>
         <AlignRightIcon className="h-4 w-4" />
       </button>
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().setTextAlign('justify').run()} className={iconButtonClass(toolbarState.alignJustify)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).setTextAlign('justify').run()} className={iconButtonClass(toolbarState.alignJustify)}>
         <AlignJustifyIcon className="h-4 w-4" />
       </button>
 
       <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
 
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().toggleBulletList().run()} className={buttonClass(toolbarState.isBulletList)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).toggleBulletList().run()} className={buttonClass(toolbarState.isBulletList)}>
         •
       </button>
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().toggleOrderedList().run()} className={buttonClass(toolbarState.isOrderedList)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).toggleOrderedList().run()} className={buttonClass(toolbarState.isOrderedList)}>
         1.
       </button>
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().toggleTaskList().run()} className={iconButtonClass(toolbarState.isTaskList)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).toggleTaskList().run()} className={iconButtonClass(toolbarState.isTaskList)}>
         <ChecklistIcon className="h-4 w-4" />
       </button>
 
       <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
 
-      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus().toggleBlockquote().run()} className={buttonClass(toolbarState.isBlockquote)}>
+      <button type="button" onMouseDown={preserveSelection} onClick={() => editor.chain().focus(undefined, { scrollIntoView: false }).toggleBlockquote().run()} className={buttonClass(toolbarState.isBlockquote)}>
         "
       </button>
     </div>
