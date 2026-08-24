@@ -10,6 +10,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import { TextStyle, FontSize } from '@tiptap/extension-text-style'
 import { Markdown } from 'tiptap-markdown'
 import type { Note } from '../api/client'
+import { AiSelectionMenu } from './AiSelectionMenu'
 import { PlusIcon } from './PlusIcon'
 import { ExpandIcon } from './ExpandIcon'
 import { CloseIcon } from './icons/CloseIcon'
@@ -61,6 +62,10 @@ interface NoteCardProps {
   note: Note
   onPositionChange: (id: number, x: number, y: number) => void
   onSizeChange: (id: number, width: number, height: number) => void
+  // Fired on every pointermove during an active resize (not just on
+  // release) so the board's container can grow to keep up -- otherwise
+  // resizing the bottom-most note downward has nowhere to expand into.
+  onSizePreview: (id: number, width: number, height: number) => void
   onContentChange: (id: number, content: string) => void
   onTitleChange: (id: number, title: string) => void
   onAccentColorChange: (id: number, accentColor: string) => void
@@ -72,11 +77,32 @@ interface NoteCardProps {
 
 const MIN_WIDTH = 160
 const MIN_HEIGHT = 120
+const AUTO_SCROLL_EDGE = 56
+const AUTO_SCROLL_SPEED = 14
+
+// The pointer can't move past the browser window's own edge, so resizing
+// the bottom/right-most note used to hard-cap right at the window boundary
+// -- there was nowhere further down/right to drag into. Auto-scrolling the
+// board's scrollable ancestor while the pointer is parked near its edge
+// (same pattern as drag-and-drop file managers, Trello, etc.) gives it
+// somewhere to grow into.
+function findScrollableAncestor(el: HTMLElement | null): HTMLElement | null {
+  let node = el?.parentElement ?? null
+  while (node) {
+    const overflowY = getComputedStyle(node).overflowY
+    if (overflowY === 'auto' || overflowY === 'scroll') {
+      return node
+    }
+    node = node.parentElement
+  }
+  return null
+}
 
 export function NoteCard({
   note,
   onPositionChange,
   onSizeChange,
+  onSizePreview,
   onContentChange,
   onTitleChange,
   onAccentColorChange,
@@ -199,6 +225,8 @@ export function NoteCard({
     event.stopPropagation()
     event.currentTarget.setPointerCapture(event.pointerId)
 
+    const scrollContainer = findScrollableAncestor(event.currentTarget)
+
     const start = {
       width: size.width,
       height: size.height,
@@ -206,20 +234,63 @@ export function NoteCard({
       pointerY: event.clientY,
     }
     let latest = { width: start.width, height: start.height }
+    let lastClientX = event.clientX
+    let lastClientY = event.clientY
+    // Extra distance "dragged" contributed by auto-scrolling rather than by
+    // the pointer itself moving -- folded into the size calculation below so
+    // parking at the edge keeps growing the note even once the pointer is
+    // physically pinned against the window boundary.
+    let autoScrollX = 0
+    let autoScrollY = 0
+    let rafId: number | null = null
 
-    function handleMove(moveEvent: PointerEvent) {
-      const dx = moveEvent.clientX - start.pointerX
-      const dy = moveEvent.clientY - start.pointerY
+    function applySize() {
       latest = {
-        width: Math.max(MIN_WIDTH, start.width + dx),
-        height: Math.max(MIN_HEIGHT, start.height + dy),
+        width: Math.max(MIN_WIDTH, start.width + (lastClientX - start.pointerX) + autoScrollX),
+        height: Math.max(MIN_HEIGHT, start.height + (lastClientY - start.pointerY) + autoScrollY),
       }
       setSize(latest)
+      onSizePreview(note.id, latest.width, latest.height)
+    }
+
+    function autoScrollTick() {
+      if (scrollContainer) {
+        const rect = scrollContainer.getBoundingClientRect()
+        let scrolled = false
+
+        // Only auto-scroll while actively dragging *toward* that edge (dy/dx
+        // still positive relative to where the drag started) -- proximity
+        // alone isn't enough, since a bottom-most note's handle can already
+        // sit inside the edge zone at rest, and without this a shrink-drag
+        // that starts there would have auto-scroll fighting it on every frame.
+        if (lastClientY - start.pointerY >= 0 && rect.bottom - lastClientY < AUTO_SCROLL_EDGE) {
+          const before = scrollContainer.scrollTop
+          scrollContainer.scrollTop += AUTO_SCROLL_SPEED
+          autoScrollY += scrollContainer.scrollTop - before
+          scrolled = true
+        }
+        if (lastClientX - start.pointerX >= 0 && rect.right - lastClientX < AUTO_SCROLL_EDGE) {
+          const before = scrollContainer.scrollLeft
+          scrollContainer.scrollLeft += AUTO_SCROLL_SPEED
+          autoScrollX += scrollContainer.scrollLeft - before
+          scrolled = true
+        }
+        if (scrolled) applySize()
+      }
+      rafId = requestAnimationFrame(autoScrollTick)
+    }
+    rafId = requestAnimationFrame(autoScrollTick)
+
+    function handleMove(moveEvent: PointerEvent) {
+      lastClientX = moveEvent.clientX
+      lastClientY = moveEvent.clientY
+      applySize()
     }
 
     function handleUp() {
       window.removeEventListener('pointermove', handleMove)
       window.removeEventListener('pointerup', handleUp)
+      if (rafId !== null) cancelAnimationFrame(rafId)
       onSizeChange(note.id, latest.width, latest.height)
     }
 
@@ -301,9 +372,17 @@ export function NoteCard({
         {isEditing && editor && (
           <BubbleMenu
             editor={editor}
-            className="flex items-center rounded-md border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+            className="flex flex-col overflow-hidden rounded-md border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
           >
-            <ToolbarControls editor={editor} />
+            {/* AI actions get their own row above formatting, not a single
+                icon squeezed into the same row -- keeps room to add more AI
+                actions later without crowding ToolbarControls. */}
+            <div className="flex items-center gap-1 border-b border-neutral-200 p-1 dark:border-neutral-700">
+              <AiSelectionMenu editor={editor} noteId={note.id} onContentChange={onContentChange} />
+            </div>
+            <div className="flex items-center p-1">
+              <ToolbarControls editor={editor} />
+            </div>
           </BubbleMenu>
         )}
       </div>

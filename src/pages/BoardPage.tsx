@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Page, User } from '../api/client'
 import { createPage, deletePage, listPages, updatePage } from '../api/client'
+import { AiChatFab } from '../components/AiChatFab'
+import { AiChatPanel } from '../components/AiChatPanel'
+import type { ChatMessage } from '../components/AiChatPanel'
 import { Board } from '../components/Board'
+import { CloseIcon } from '../components/icons/CloseIcon'
 import { PageDropdown } from '../components/PageDropdown'
 import { ProfileMenu } from '../components/ProfileMenu'
 import { useTheme } from '../theme/ThemeContext'
@@ -89,9 +93,23 @@ export function BoardPage({ user, onLogout }: BoardPageProps) {
 
   const currentPage = pages.find((p) => p.id === currentPageId) ?? null
 
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([])
+  const [isChatExpanded, setIsChatExpanded] = useState(false)
+
+  // Lifted above both the FAB's compact popover and the expanded split-view
+  // panel so the same conversation survives switching between them.
+  // Placeholder until the real chat/RAG endpoint exists -- only appends the
+  // user's own message for now, no assistant reply.
+  const handleSendChatMessage = useCallback((text: string) => {
+    setChatMessages((prev) => [...prev, { id: crypto.randomUUID(), role: 'user', content: text }])
+  }, [])
+
   return (
     <div className="flex h-screen w-screen flex-col bg-white text-neutral-900 dark:bg-black dark:text-neutral-100">
-      <header className="flex items-center justify-between gap-2 px-2 py-2 text-sm sm:px-4">
+      {/* relative + z-50: needs an explicit stacking context to outrank the
+          draggable AI chat FAB (z-40), which can dock in either top corner
+          and would otherwise cover the page selector / profile controls. */}
+      <header className="relative z-50 flex items-center justify-between gap-2 px-2 py-2 text-sm sm:px-4">
         {currentPage ? (
           <div className="min-w-0 max-w-[45vw] sm:max-w-xs">
             <PageDropdown
@@ -120,11 +138,41 @@ export function BoardPage({ user, onLogout }: BoardPageProps) {
         </div>
       </header>
 
-      <main className="no-scrollbar relative flex-1 overflow-auto">
-        {currentPage ? (
-          <Board pageId={currentPage.id} />
-        ) : (
-          <p className="p-6 text-neutral-400">Loading…</p>
+      <main className="relative flex flex-1 overflow-hidden">
+        <div className="no-scrollbar relative h-full flex-1 overflow-auto">
+          {currentPage ? (
+            <Board pageId={currentPage.id} />
+          ) : (
+            <p className="p-6 text-neutral-400">Loading…</p>
+          )}
+        </div>
+
+        {isChatExpanded && (
+          <div className="h-full w-full max-w-md shrink-0 border-l border-neutral-100 dark:border-neutral-800">
+            <AiChatPanel
+              messages={chatMessages}
+              onSendMessage={handleSendChatMessage}
+              className="h-full"
+              headerActions={
+                <button
+                  type="button"
+                  onClick={() => setIsChatExpanded(false)}
+                  title="Collapse"
+                  className="rounded p-1 text-neutral-400 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
+                >
+                  <CloseIcon className="h-4 w-4" />
+                </button>
+              }
+            />
+          </div>
+        )}
+
+        {!isChatExpanded && (
+          <AiChatFab
+            messages={chatMessages}
+            onSendMessage={handleSendChatMessage}
+            onExpand={() => setIsChatExpanded(true)}
+          />
         )}
       </main>
     </div>

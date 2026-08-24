@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
+import { BubbleMenu } from '@tiptap/react/menus'
 import StarterKit from '@tiptap/starter-kit'
 import TextAlign from '@tiptap/extension-text-align'
 import TaskList from '@tiptap/extension-task-list'
@@ -7,6 +8,7 @@ import TaskItem from '@tiptap/extension-task-item'
 import { TextStyle, FontSize } from '@tiptap/extension-text-style'
 import { Markdown } from 'tiptap-markdown'
 import type { Note } from '../api/client'
+import { AiSelectionMenu } from './AiSelectionMenu'
 import { ToolbarControls } from './ToolbarControls'
 import { TagPills } from './TagPills'
 
@@ -159,6 +161,17 @@ export function NoteFullscreenModal({
           />
         </div>
         <EditorContent editor={editor} className="text-base text-neutral-800 dark:text-neutral-100" />
+
+        {/* Same selection-triggered AI action as NoteCard's bubble menu --
+            the persistent toolbar above stays as-is, this only adds AI. */}
+        {editor && (
+          <BubbleMenu
+            editor={editor}
+            className="flex items-center gap-1 rounded-md border border-neutral-200 bg-white p-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+          >
+            <AiSelectionMenu editor={editor} noteId={note.id} onContentChange={onContentChange} />
+          </BubbleMenu>
+        )}
       </div>
     </div>
   )

@@ -183,6 +183,15 @@ export async function deleteNote(noteId: number): Promise<void> {
   }
 }
 
+export async function refactorText(text: string): Promise<string> {
+  try {
+    const { data } = await api.post<{ result: string }>('/ai/refactor', { text });
+    return data.result;
+  } catch (error) {
+    throw new Error(extractErrorMessage(error));
+  }
+}
+
 export async function listTags(search?: string): Promise<Tag[]> {
   try {
     const { data } = await api.get<Tag[]>('/tags', { params: search ? { search } : undefined });

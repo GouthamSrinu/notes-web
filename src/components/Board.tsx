@@ -59,6 +59,15 @@ export function Board({ pageId }: BoardProps) {
     updateNote(id, { width, height })
   }, [])
 
+  // Same local-state update as handleSizeChange but without the API call --
+  // fired on every pointermove of an active resize so contentHeight/Width
+  // below grow in step with the drag instead of only after it commits.
+  // Calling updateNote() at this frequency would spam the API on every
+  // frame, so persistence still happens once via handleSizeChange on release.
+  const handleSizePreview = useCallback((id: number, width: number, height: number) => {
+    setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, width, height } : n)))
+  }, [])
+
   const handleContentChange = useCallback((id: number, content: string) => {
     setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, content } : n)))
     updateNote(id, { content })
@@ -126,6 +135,7 @@ export function Board({ pageId }: BoardProps) {
           note={note}
           onPositionChange={handlePositionChange}
           onSizeChange={handleSizeChange}
+          onSizePreview={handleSizePreview}
           onContentChange={handleContentChange}
           onTitleChange={handleTitleChange}
           onAccentColorChange={handleAccentColorChange}
