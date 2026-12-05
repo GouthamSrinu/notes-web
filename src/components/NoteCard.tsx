@@ -119,6 +119,7 @@ export function NoteCard({
   const [size, setSize] = useState({ width: note.width, height: note.height })
   const [title, setTitle] = useState(note.title)
   const [isEditing, setIsEditing] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
 
   useEffect(() => {
     setTitle(note.title)
@@ -128,9 +129,8 @@ export function NoteCard({
   // markdown syntax visible in the small card" problem: it renders the same
   // formatted HTML as the fullscreen editor (bold, headings, lists) instead
   // of a plain textarea showing "## **text**" literally. `editable` toggles
-  // between view mode (rendered, read-only, doubles as the drag surface)
-  // and edit mode (double-click) -- same two-mode design as before, just
-  // driven by Tiptap's own editable flag instead of swapping a div/textarea.
+  // between view mode (rendered, read-only) and edit mode (entered with a
+  // single click), driven by Tiptap's own editable flag.
   const editor = useEditor({
     extensions: NOTE_EDITOR_EXTENSIONS,
     content: note.content,
@@ -157,11 +157,6 @@ export function NoteCard({
       editor.commands.setContent(note.content)
     }
   }, [editor, note.content, isEditing])
-
-  function handleContentPointerDown(event: ReactPointerEvent) {
-    if (isEditing) return // let clicks place a text cursor instead of dragging
-    dragControls.start(event)
-  }
 
   // Checkboxes inside task lists should be checkable directly in view mode
   // -- without this, ticking one off would mean double-clicking into edit
@@ -204,21 +199,23 @@ export function NoteCard({
     }
   }
 
-  function enterEditMode() {
-    // Guard against re-entering: double-clicking a *word* to select it
-    // (once already editing) fires this same onDoubleClick handler. Without
-    // this guard, that word-selection double-click would call focus('end')
-    // below and immediately collapse the selection the user just made --
-    // which is exactly why the bubble menu only ever seemed to work for
-    // drag-selected (not double-click-selected) text.
-    if (isEditing) return
+  // Runs on mousedown rather than click: flipping the editor to editable
+  // *before* the browser's default mousedown handling lets the browser itself
+  // place the caret exactly where the user pressed (or start a drag-selection
+  // from there), with no click-coordinate-to-document-position math of our own.
+  function handleContentMouseDown(event: ReactMouseEvent<HTMLDivElement>) {
+    if (isEditing || !editor) return
+    // Task checkboxes toggle in place without entering edit mode -- see
+    // handleContentClick below.
+    if ((event.target as HTMLElement).tagName === 'INPUT') return
     setIsEditing(true)
-    editor?.setEditable(true)
-    // `scrollIntoView: false` avoids triggering ProseMirror's own default
-    // scroll-correction on focus -- worth keeping even though the real
-    // scroll-reset bug turned out to be the unstable extensions array above,
-    // not this; this default is still not something we want regardless.
-    editor?.commands.focus('end', { scrollIntoView: false })
+    editor.setEditable(true)
+    // Fallback for a press that didn't land on the editable text itself.
+    // `scrollIntoView: false` avoids ProseMirror's scroll correction, which
+    // would jump the board.
+    requestAnimationFrame(() => {
+      if (!editor.isFocused) editor.commands.focus('end', { scrollIntoView: false })
+    })
   }
 
   function handleResizePointerDown(event: ReactPointerEvent<HTMLSpanElement>) {
@@ -308,18 +305,50 @@ export function NoteCard({
       dragControls={dragControls}
       dragMomentum={false}
       style={{ x, y, width: size.width, height: size.height, position: 'absolute' }}
-      onDragEnd={() => onPositionChange(note.id, x.get(), y.get())}
-      className="group flex flex-col bg-neutral-100 shadow-sm transition-shadow duration-200 hover:shadow-md dark:bg-neutral-900/90"
+      // Lifts the note while it's being carried. Shadow and stacking go
+      // through a class rather than whileDrag: Framer leaves whatever it
+      // animates behind as an inline style, which would permanently override
+      // the hover:shadow-md class once the drag ended.
+      whileDrag={{ scale: 1.02 }}
+      onDragStart={() => setIsDragging(true)}
+      onDragEnd={() => {
+        setIsDragging(false)
+        onPositionChange(note.id, x.get(), y.get())
+      }}
+      className={`group flex flex-col bg-neutral-100 transition-shadow duration-200 dark:bg-neutral-900/90 ${
+        isDragging ? 'z-20 shadow-xl' : 'shadow-sm hover:shadow-md'
+      }`}
     >
-      {/* Title bar: accent color swatch (doubles as a color picker) + title
-          text. Kept as its own always-editable input rather than reusing
-          the content area's view/edit toggle -- a single-line title has no
-          "click to place a cursor vs. drag the note" ambiguity the way a
-          multi-line content area does. */}
+      {/* Drag handle: the only place a note can be picked up from, so the
+          content area is free to enter edit mode on a single click. The
+          whole strip is the hit target; the visible pill grows in from the
+          center and its dots drop in one after another on hover. */}
       <div
-        onPointerDown={(event) => event.stopPropagation()}
-        className="flex items-center gap-2 px-3 pt-2"
+        onPointerDown={(event) => dragControls.start(event)}
+        className="flex h-5 shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
       >
+        <span
+          className={`flex items-center gap-1 rounded-full px-2 py-1 transition duration-500 ease-out ${
+            isDragging
+              ? 'scale-x-100 bg-neutral-300 opacity-100 dark:bg-neutral-700'
+              : 'scale-x-50 bg-neutral-200 opacity-0 group-hover:scale-x-100 group-hover:opacity-100 dark:bg-neutral-800'
+          }`}
+        >
+          {[0, 1, 2].map((dot) => (
+            <span
+              key={dot}
+              style={{ transitionDelay: `${dot * 120}ms` }}
+              className={`h-1 w-1 rounded-full bg-neutral-500 transition duration-500 ease-out dark:bg-neutral-400 ${
+                isDragging ? 'translate-y-0 opacity-100' : '-translate-y-1 opacity-0 group-hover:translate-y-0 group-hover:opacity-100'
+              }`}
+            />
+          ))}
+        </span>
+      </div>
+
+      {/* Title bar: accent color swatch (doubles as a color picker) + title
+          text, kept as its own always-editable input. */}
+      <div className="flex items-center gap-2 px-3">
         <input
           type="color"
           value={note.accent_color}
@@ -337,7 +366,7 @@ export function NoteCard({
         />
       </div>
 
-      <div onPointerDown={(event) => event.stopPropagation()} className="px-3 pb-1">
+      <div className="px-3 pb-1">
         <TagPills
           tags={note.tags}
           onAssign={(name) => onAssignTag(note.id, name)}
@@ -356,12 +385,9 @@ export function NoteCard({
           at exactly the box's height, so it could never actually grow
           taller and trigger a scrollbar in the first place. */}
       <div
-        onPointerDown={handleContentPointerDown}
-        onDoubleClick={enterEditMode}
+        onMouseDown={handleContentMouseDown}
         onClick={handleContentClick}
-        className={`hover-scrollbar min-h-0 flex-1 overflow-x-hidden overflow-y-auto text-sm text-neutral-800 dark:text-neutral-100 ${
-          isEditing ? 'cursor-text' : 'cursor-grab active:cursor-grabbing'
-        }`}
+        className="hover-scrollbar min-h-0 flex-1 cursor-text overflow-x-hidden overflow-y-auto text-sm text-neutral-800 dark:text-neutral-100"
       >
         <EditorContent editor={editor} className="min-h-full [&_.note-editor-content]:min-h-full [&_.note-editor-content]:p-3 [&_.note-editor-content]:pt-1" />
 
@@ -409,26 +435,29 @@ export function NoteCard({
         <PlusIcon className="h-4 w-4 transition-transform duration-300 group-hover:rotate-180" />
       </span>
 
-      {isEditing && (
-        <button
-          type="button"
-          onPointerDown={(event) => {
-            event.stopPropagation()
-            event.preventDefault()
-          }}
-          onClick={() => {
-            if (editor) {
-              onContentChange(note.id, editor.storage.markdown.getMarkdown())
-              editor.setEditable(false)
-            }
-            setIsEditing(false)
-            onExpand(note.id)
-          }}
-          className="absolute top-1 right-6 text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100"
-        >
-          <ExpandIcon className="h-3.5 w-3.5" />
-        </button>
-      )}
+      {/* The only way to open the fullscreen view. preventDefault on
+          pointerdown keeps editor focus, so onBlur doesn't race this. */}
+      <button
+        type="button"
+        title="Open"
+        onPointerDown={(event) => {
+          event.stopPropagation()
+          event.preventDefault()
+        }}
+        onClick={() => {
+          if (editor && isEditing) {
+            onContentChange(note.id, editor.storage.markdown.getMarkdown())
+            editor.setEditable(false)
+          }
+          setIsEditing(false)
+          onExpand(note.id)
+        }}
+        className={`absolute top-1 right-6 text-neutral-400 transition-opacity hover:text-neutral-900 dark:hover:text-neutral-100 ${
+          isEditing ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+        }`}
+      >
+        <ExpandIcon className="h-3.5 w-3.5" />
+      </button>
 
       <button
         type="button"
