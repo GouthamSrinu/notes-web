@@ -183,9 +183,10 @@ export async function deleteNote(noteId: number): Promise<void> {
   }
 }
 
-export async function refactorText(text: string): Promise<string> {
+// `model` is optional -- omitted, the backend uses its default Groq model.
+export async function refactorText(text: string, model?: string): Promise<string> {
   try {
-    const { data } = await api.post<{ result: string }>('/ai/refactor', { text });
+    const { data } = await api.post<{ result: string }>('/ai/refactor', { text, model });
     return data.result;
   } catch (error) {
     throw new Error(extractErrorMessage(error));
