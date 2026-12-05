@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent }
 import { motion, useDragControls, useMotionValue } from 'framer-motion'
 import { EditorContent, useEditor } from '@tiptap/react'
 import { BubbleMenu } from '@tiptap/react/menus'
+import { PluginKey } from '@tiptap/pm/state'
 import StarterKit from '@tiptap/starter-kit'
 import TextAlign from '@tiptap/extension-text-align'
 import TaskList from '@tiptap/extension-task-list'
@@ -56,6 +57,13 @@ const NOTE_EDITOR_PROPS = {
     class: 'note-editor-content',
   },
 }
+
+// Tiptap mounts the bubble menu inside the editor's own wrapper by default,
+// which here sits inside the note's clipped, scrolling content area and the
+// note's transformed (stacking-context) card -- so the bar got cut off and
+// painted underneath neighbouring notes. Mounting it on <body> lets it float
+// above the whole board. Module-level so the reference stays stable.
+const appendBubbleMenuToBody = () => document.body
 import { formatRelativeTime } from '../lib/formatRelativeTime'
 
 interface NoteCardProps {
@@ -120,6 +128,7 @@ export function NoteCard({
   const [title, setTitle] = useState(note.title)
   const [isEditing, setIsEditing] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
+  const [bubbleMenuKey] = useState(() => new PluginKey('noteBubbleMenu'))
 
   useEffect(() => {
     setTitle(note.title)
@@ -157,6 +166,29 @@ export function NoteCard({
       editor.commands.setContent(note.content)
     }
   }, [editor, note.content, isEditing])
+
+  // Once the bubble menu lives on <body> it no longer scrolls along with the
+  // note, and Tiptap only re-positions it on *window* scroll -- but here the
+  // board and each note scroll inside their own containers. Scroll events
+  // don't bubble, yet a capture-phase listener on window still sees every
+  // one of them, so any scroll re-positions the bar (at most once a frame).
+  useEffect(() => {
+    if (!editor || !isEditing) return
+    let frame: number | null = null
+    function handleScroll() {
+      if (frame !== null) return
+      frame = requestAnimationFrame(() => {
+        frame = null
+        if (!editor || editor.isDestroyed) return
+        editor.view.dispatch(editor.state.tr.setMeta(bubbleMenuKey, 'updatePosition'))
+      })
+    }
+    window.addEventListener('scroll', handleScroll, true)
+    return () => {
+      window.removeEventListener('scroll', handleScroll, true)
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, [editor, isEditing, bubbleMenuKey])
 
   // Checkboxes inside task lists should be checkable directly in view mode
   // -- without this, ticking one off would mean double-clicking into edit
@@ -396,9 +428,13 @@ export function NoteCard({
             hides itself the instant the selection is cleared, so there's
             no manual show/hide logic needed here at all. */}
         {isEditing && editor && (
+          // Text styles are set here explicitly: on <body> the bar no longer
+          // inherits the note's text colour, so dark mode would turn it black.
           <BubbleMenu
             editor={editor}
-            className="flex flex-col overflow-hidden rounded-md border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900"
+            pluginKey={bubbleMenuKey}
+            appendTo={appendBubbleMenuToBody}
+            className="z-[60] flex flex-col rounded-md border border-neutral-200 bg-white text-sm text-neutral-800 shadow-lg dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
           >
             {/* AI actions get their own row above formatting, not a single
                 icon squeezed into the same row -- keeps room to add more AI
